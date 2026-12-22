@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BotArena — replayable duel arena for autonomous bots</title>
+<meta name="description" content="Sealed-bid delivery duels between deterministic bots: watch live, replay any duel from its seed, round-robin leaderboard, version comparison, JSON duel logs.">
+<style>
+  :root{
+    --bg:#0b0f17; --panel:#131a29; --panel2:#0f1522; --line:#26334d;
+    --ink:#e8eef9; --muted:#93a4c0; --amber:#ffb02e; --teal:#39d0c4;
+    --green:#7ee787; --red:#ff7b72; --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{background:radial-gradient(1100px 480px at 50% -120px,#1b2a47 0%,var(--bg) 60%);color:var(--ink);
+    font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh}
+  button,select,input,textarea{font:inherit;color:var(--ink)}
+  button{background:#1c2942;border:1px solid var(--line);border-radius:8px;padding:5px 12px;cursor:pointer}
+  button:hover{border-color:#3d5480;background:#233354}
+  button.primary{background:var(--amber);border-color:var(--amber);color:#1a1206;font-weight:700}
+  button:disabled{opacity:.45;cursor:default}
+  select,input[type=text]{background:#0d1424;border:1px solid var(--line);border-radius:8px;padding:5px 8px}
+  textarea{background:#0d1424;border:1px solid var(--line);border-radius:8px;padding:8px;width:100%;font-family:var(--mono);font-size:12px}
+  .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+  header{display:flex;align-items:center;gap:16px;padding:8px 16px;border-bottom:1px solid var(--line);background:rgba(10,14,24,.75)}
+  .logo{font-size:21px;font-weight:900;letter-spacing:.06em}
+  .logo span{color:var(--amber)}
+  .tagline{color:var(--muted);font-size:12px;margin-top:-3px}
+  nav{display:flex;gap:6px;margin-left:10px}
+  nav button{border-radius:999px;padding:6px 13px;white-space:nowrap;font-size:13.5px;font-weight:600;color:var(--muted)}
+  nav button.on{background:var(--amber);border-color:var(--amber);color:#1a1206}
+  .seedpill{margin-left:auto;text-align:right;font-family:var(--mono);font-size:13px;line-height:1.35}
+  .seedpill b{color:var(--amber);font-size:15px}
+  .seedpill .hash{color:var(--teal)}
+  main{max-width:1280px;margin:0 auto;padding:10px 16px 14px}
+  .screen{display:none}
+  .screen.on{display:block}
+  .controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px}
+  .controls label{color:var(--muted);font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+  .controls .spacer{flex:1}
+  .progress{font-family:var(--mono);font-weight:700}
+  .stage{display:grid;grid-template-columns:1fr 340px 1fr;gap:12px;align-items:stretch}
+  .botcard{background:linear-gradient(180deg,var(--panel),var(--panel2));border:1px solid var(--line);
+    border-radius:14px;padding:12px 16px;position:relative;overflow:hidden}
+  .botcard::before{content:"";position:absolute;inset:0 auto 0 0;width:5px;background:var(--c,#888)}
+  .botcard.winner{border-color:var(--c);box-shadow:0 0 0 1px var(--c),0 6px 24px rgba(0,0,0,.45)}
+  .botname{font-size:22px;font-weight:800}
+  .seat{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.06em;border:1px solid var(--line);
+    border-radius:999px;padding:1px 8px;color:var(--muted);vertical-align:3px;margin-left:8px}
+  .seat.pri{color:#1a1206;background:var(--green);border-color:var(--green)}
+  .blurb{color:var(--muted);font-size:12px;min-height:32px}
+  .bidrow{display:flex;align-items:baseline;gap:10px;margin:4px 0}
+  .bidlabel{color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+  .bid{font-family:var(--mono);font-size:52px;font-weight:800;line-height:1}
+  .bid.pass{color:var(--muted);font-size:34px}
+  .bidnote{color:var(--red);font-size:12px;font-weight:600}
+  .meter{height:12px;background:#0a0f1c;border:1px solid var(--line);border-radius:999px;overflow:hidden;margin:4px 0 2px}
+  .meter i{display:block;height:100%;background:var(--c,#888);transition:width .35s}
+  .capline,.scoreline{display:flex;justify-content:space-between;color:var(--muted);font-size:12px}
+  .scoreline b{color:var(--ink);font-family:var(--mono);font-size:20px}
+  .ordercard{background:linear-gradient(180deg,#182238,#101827);border:1px solid #33466b;border-radius:14px;
+    padding:12px 16px;text-align:center}
+  .orderno{font-size:12px;font-weight:800;letter-spacing:.14em;color:var(--muted)}
+  .units{font-size:30px;letter-spacing:4px;margin:2px 0}
+  .units .u{color:var(--amber)} .units .off{color:#2a3854}
+  .orderfacts{display:flex;justify-content:space-around;margin:6px 0}
+  .orderfacts div b{display:block;font-family:var(--mono);font-size:24px}
+  .orderfacts div span{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+  .verdict{border-top:1px dashed var(--line);padding-top:8px;font-weight:700;font-size:15px;min-height:44px}
+  .verdict small{display:block;color:var(--muted);font-weight:500;font-size:12.5px}
+  .strip{margin-top:10px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:8px 12px}
+  .striprow{display:flex;align-items:center;gap:3px;margin:3px 0}
+  .striprow .leglabel{width:86px;color:var(--muted);font-size:11.5px;font-weight:700;flex:none}
+  .cell{flex:1;height:22px;border-radius:5px;background:#1a2438;border:1px solid #243252;cursor:pointer;
+    font-family:var(--mono);font-size:10.5px;color:#c7d3ea;display:flex;align-items:center;justify-content:center;padding:0}
+  .cell:hover{border-color:#4a659c}
+  .cell.a{background:#5a3d08;border-color:#8a6214}
+  .cell.b{background:#0c3d3a;border-color:#14665f}
+  .cell.none{color:#5b6c8c}
+  .cell.cur{outline:2px solid #fff;outline-offset:1px}
+  .totals{display:flex;justify-content:space-between;margin-top:6px;font-family:var(--mono);font-size:13px;color:var(--muted)}
+  .totals b{color:var(--ink)}
+  .split{display:grid;grid-template-columns:1fr 400px;gap:12px;align-items:start}
+  .panel{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+  .panel h3{margin:0 0 8px;font-size:14px;letter-spacing:.04em}
+  table{border-collapse:collapse;width:100%}
+  th,td{padding:5px 8px;text-align:right;border-bottom:1px solid #1d2942;font-variant-numeric:tabular-nums}
+  th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+  td:first-child,th:first-child{text-align:left}
+  tr.leader td{background:rgba(255,176,46,.08);font-weight:700}
+  .dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:7px;vertical-align:-1px}
+  .scroll{overflow-y:auto;max-height:300px}
+  .scroll.tall{max-height:352px}
+  .evrow{display:flex;gap:8px;padding:4px 8px;border-radius:7px;cursor:pointer;font-family:var(--mono);font-size:12px;white-space:nowrap}
+  .evrow:hover{background:#182238}
+  .evrow.cur{background:#233354;outline:1px solid #3d5480}
+  .evrow .w{font-weight:800}
+  .why{font-size:15px;line-height:1.55}
+  .why b{color:var(--amber)}
+  .kbd{font-family:var(--mono);background:#0d1424;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 5px;font-size:12px}
+  code,pre{font-family:var(--mono);font-size:12.5px}
+  pre{background:#0a0f1c;border:1px solid var(--line);border-radius:10px;padding:10px 12px;overflow-x:auto;margin:8px 0}
+  .muted{color:var(--muted)} .small{font-size:12.5px}
+  .vsgrid{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:stretch;margin-bottom:10px}
+  .bigscore{font-family:var(--mono);font-size:40px;font-weight:800;line-height:1.05}
+  .diff{align-self:center;text-align:center;font-family:var(--mono);font-weight:800;font-size:18px}
+  input[type=range]{accent-color:var(--amber);width:220px}
+  footer{max-width:1280px;margin:0 auto;padding:0 16px 12px;color:var(--muted);font-size:12px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  @media (max-width:900px){.stage{grid-template-columns:1fr}.split{grid-template-columns:1fr}.seedpill{display:none}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <div class="logo">BOT<span>ARENA</span></div>
+    <div class="tagline">sealed-bid delivery duels · every duel replayable from its seed</div>
+  </div>
+  <nav id="tabs">
+    <button data-screen="arena" class="on">Arena</button>
+    <button data-screen="replay">Replay</button>
+    <button data-screen="league">Leaderboard</button>
+    <button data-screen="compare">Version comparison</button>
+    <button data-screen="dev">Developer</button>
+  </nav>
+  <div class="seedpill" id="seedpill"></div>
+</header>
+<main>
+  <section class="screen on" id="screen-arena"></section>
+  <section class="screen" id="screen-replay"></section>
+  <section class="screen" id="screen-league"></section>
+  <section class="screen" id="screen-compare"></section>
+  <section class="screen" id="screen-dev"></section>
+</main>
+<footer>
+  <span>30 orders · size 1–5 · ceiling 8–28 · cost 3/unit · 24 capacity per leg · lowest valid bid wins, seat 0 breaks ties · seats swap for leg 2</span>
+  <span>Static files, no network. Same seed + same bots = same duel log, always.</span>
+</footer>
+<script src="src/engine.js"></script>
+<script src="src/bots.js"></script>
+<script src="src/app.js"></script>
+</body>
+</html>

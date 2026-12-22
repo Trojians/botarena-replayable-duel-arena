@@ -1,0 +1,6 @@
+[
+  { "name": "1-arena-live-duel.jpg", "query": "?shot=arena" },
+  { "name": "2-replay-order.jpg", "query": "?shot=replay" },
+  { "name": "3-leaderboard.jpg", "query": "?shot=league" },
+  { "name": "4-version-comparison.jpg", "query": "?shot=compare" }
+]
